@@ -1,0 +1,77 @@
+const resourcesService = require("../services/resourcesService");
+
+async function getResources(req, res) {
+  try {
+    const resources = await resourcesService.getGeoResources();
+    res.json(resources);
+  } catch (error) {
+    console.error("Errore getResources:", error);
+    res.status(500).json({
+      message: "Errore durante il recupero delle risorse geografiche",
+      error: error.message
+    });
+  }
+}
+
+async function getResourceById(req, res) {
+  try {
+    const resource = await resourcesService.getGeoResourceById(req.params.id);
+
+    if (!resource) {
+      return res.status(404).json({
+        message: "Risorsa non trovata"
+      });
+    }
+
+    res.json(resource);
+  } catch (error) {
+    console.error("Errore getResourceById:", error);
+    res.status(500).json({
+      message: "Errore durante il recupero della risorsa",
+      error: error.message
+    });
+  }
+}
+
+async function getResourceHistory(req, res) {
+  try {
+    const history = await resourcesService.getResourceHistory(req.params.id);
+    res.json(history);
+  } catch (error) {
+    console.error("Errore getResourceHistory:", error);
+    res.status(500).json({
+      message: "Errore durante il recupero dello storico della risorsa",
+      error: error.message
+    });
+  }
+}
+
+async function getReportById(req, res) {
+  try {
+    const report = await resourcesService.getReportById(
+      req.params.id,
+      req.params.reportId
+    );
+
+    if (!report) {
+      return res.status(404).json({
+        message: "Report non trovato"
+      });
+    }
+
+    res.json(report);
+  } catch (error) {
+    console.error("Errore getReportById:", error);
+    res.status(500).json({
+      message: "Errore durante il recupero del report",
+      error: error.message
+    });
+  }
+}
+
+module.exports = {
+  getResources,
+  getResourceById,
+  getResourceHistory,
+  getReportById
+};
