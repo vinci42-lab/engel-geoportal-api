@@ -1,4 +1,58 @@
 const resourcesService = require("../services/resourcesService");
+const reportBuilder = require("../services/reportBuilder");
+const pdfRenderer = require("../renderers/corporate");
+
+async function getReportPdf(req, res) {
+  try {
+    const resourceId = req.params.id;
+    const reportId = req.params.reportId;
+
+    const document = await reportBuilder.build(resourceId, reportId);
+
+    pdfRenderer.render(document, res);
+
+  } catch (error) {
+    console.error("Errore generazione PDF:", error);
+
+    if (error.message === "RESOURCE_NOT_FOUND") {
+      return res.status(404).json({ error: "Risorsa non trovata" });
+    }
+
+    if (error.message === "REPORT_NOT_FOUND") {
+      return res.status(404).json({ error: "Report non trovato" });
+    }
+
+    res.status(500).json({
+      error: "Errore durante la generazione del PDF"
+    });
+  }
+}
+
+async function getReportDocument(req, res) {
+  try {
+    const resourceId = req.params.id;
+    const reportId = req.params.reportId;
+
+    const document = await reportBuilder.build(resourceId, reportId);
+
+    res.json(document);
+
+  } catch (error) {
+    console.error("Errore costruzione ReportDocument:", error);
+
+    if (error.message === "RESOURCE_NOT_FOUND") {
+      return res.status(404).json({ error: "Risorsa non trovata" });
+    }
+
+    if (error.message === "REPORT_NOT_FOUND") {
+      return res.status(404).json({ error: "Report non trovato" });
+    }
+
+    res.status(500).json({
+      error: "Errore durante la costruzione del ReportDocument"
+    });
+  }
+}
 
 async function getResources(req, res) {
   try {
@@ -73,5 +127,7 @@ module.exports = {
   getResources,
   getResourceById,
   getResourceHistory,
-  getReportById
+  getReportById,
+  getReportDocument,
+  getReportPdf
 };

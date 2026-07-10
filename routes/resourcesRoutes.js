@@ -9,6 +9,11 @@ router.get("/", resourcesController.getResources);
 // Storico dei report di una risorsa
 router.get("/:id/history", resourcesController.getResourceHistory);
 
+// Documento normalizzato del report
+router.get("/:id/reports/:reportId/document", resourcesController.getReportDocument);
+
+router.get("/:id/reports/:reportId/pdf", resourcesController.getReportPdf);
+
 // Dettaglio di un singolo report della risorsa
 router.get("/:id/reports/:reportId", resourcesController.getReportById);
 

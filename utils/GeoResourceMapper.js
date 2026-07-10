@@ -16,7 +16,10 @@ function toGeoResource(row) {
   }
 
   return {
-    ...row,
+    id: row.id,
+    code: row.code,
+    description: row.description,
+    templates: row.templates,
 
     resource: {
       id: row.id,
@@ -42,7 +45,15 @@ function toGeoResource(row) {
       layer: row.category,
       category: row.category,
       visible: row.visible !== false
-    }
+    },
+
+    lastReport: row.lastReportId
+      ? {
+          id: row.lastReportId,
+          compiledAt: row.lastReportCompiledAt,
+          compiledBy: row.lastReportCompiledBy
+        }
+      : null
   };
 }
 

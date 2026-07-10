@@ -6,15 +6,35 @@ async function getGeoResources() {
   const pool = await getConnection();
 
   const result = await pool.request().query(`
-    WITH geo_resources AS (
+    WITH all_fields AS (
         SELECT
-    i.id,
-    i.codice AS code,
-    i.descrizione AS description,
-    i.templates,
-    i.datiImpianto,
-            TRY_CAST(MAX(CASE WHEN child.fieldName = 'GPS Latitud' THEN child.value END) AS FLOAT) AS latitude,
-            TRY_CAST(MAX(CASE WHEN child.fieldName = 'GPS Longitud' THEN child.value END) AS FLOAT) AS longitude
+            i.id,
+            i.codice AS code,
+            i.descrizione AS description,
+            i.templates,
+            i.datiImpianto,
+            root.fieldName AS fieldName,
+            root.value AS value
+        FROM dbo.t_aziendeImpianti i
+        CROSS APPLY OPENJSON(i.datiImpianto)
+        WITH (
+            fieldName NVARCHAR(100),
+            value NVARCHAR(100)
+        ) root
+        WHERE i.datiImpianto IS NOT NULL
+          AND i.dataCancellazione IS NULL
+          AND i.templates IS NOT NULL
+
+        UNION ALL
+
+        SELECT
+            i.id,
+            i.codice AS code,
+            i.descrizione AS description,
+            i.templates,
+            i.datiImpianto,
+            child.fieldName AS fieldName,
+            child.value AS value
         FROM dbo.t_aziendeImpianti i
         CROSS APPLY OPENJSON(i.datiImpianto)
         WITH (
@@ -28,16 +48,43 @@ async function getGeoResources() {
         WHERE i.datiImpianto IS NOT NULL
           AND i.dataCancellazione IS NULL
           AND i.templates IS NOT NULL
+    ),
+
+    geo_resources AS (
+        SELECT
+            id,
+            code,
+            description,
+            templates,
+            datiImpianto,
+
+            TRY_CAST(MAX(CASE 
+                WHEN fieldName IN ('GPS Latitud', 'Latitud') 
+                THEN value 
+            END) AS FLOAT) AS latitude,
+
+            -ABS(TRY_CAST(MAX(CASE 
+    WHEN fieldName IN ('GPS Longitud', 'Longitud') 
+    THEN value 
+END) AS FLOAT)) AS longitude
+        FROM all_fields
         GROUP BY
-    i.id,
-    i.codice,
-    i.descrizione,
-    i.templates,
-    i.datiImpianto
+            id,
+            code,
+            description,
+            templates,
+            datiImpianto
         HAVING
-            MAX(CASE WHEN child.fieldName = 'GPS Latitud' THEN child.value END) IS NOT NULL
-            AND MAX(CASE WHEN child.fieldName = 'GPS Longitud' THEN child.value END) IS NOT NULL
+            MAX(CASE 
+                WHEN fieldName IN ('GPS Latitud', 'Latitud') 
+                THEN value 
+            END) IS NOT NULL
+            AND MAX(CASE 
+                WHEN fieldName IN ('GPS Longitud', 'Longitud') 
+                THEN value 
+            END) IS NOT NULL
     )
+
     SELECT
         gr.id,
         gr.code,
@@ -54,18 +101,45 @@ async function getGeoResources() {
         cfg.visible,
 
         gr.latitude,
-        gr.longitude
+        gr.longitude,
+
+        lastReport.id AS lastReportId,
+        lastReport.dataCompilazione AS lastReportCompiledAt,
+        lastReport.utenteCompilazione AS lastReportCompiledBy
+
     FROM geo_resources gr
+
     OUTER APPLY (
-        SELECT TOP 1 c.*
-        FROM dbo.geoportal_template_config c
-        WHERE c.visible = 1
-          AND c.fkTemplate IN (
+        SELECT TOP 1
+            v.fkTemplate,
+            v.label,
+            v.category,
+            v.icon,
+            v.color,
+            v.visible
+        FROM (VALUES
+            (56,  N'Analizador', N'Instrumentación', N'🧪', N'#1565C0', 1),
+            (140, N'Árbol',      N'Áreas verdes',    N'🌳', N'#2E7D32', 1)
+        ) v(fkTemplate, label, category, icon, color, visible)
+        WHERE v.visible = 1
+          AND v.fkTemplate IN (
               SELECT TRY_CAST(TRIM(value) AS INT)
               FROM STRING_SPLIT(gr.templates, ',')
           )
-        ORDER BY c.fkTemplate
+        ORDER BY v.fkTemplate
     ) cfg
+
+    OUTER APPLY (
+        SELECT TOP 1
+            e.id,
+            e.dataCompilazione,
+            e.utenteCompilazione
+        FROM dbo.t_aziendeImpiantiEventi e
+        WHERE e.fkImpianto = gr.id
+          AND e.dataCancellazione IS NULL
+        ORDER BY e.dataCompilazione DESC
+    ) lastReport
+
     WHERE cfg.fkTemplate IS NOT NULL
     ORDER BY gr.description;
   `);
@@ -187,11 +261,29 @@ async function getReportById(resourceId, reportId) {
       ORDER BY row, fkField;
     `);
 
+  const photosResult = await pool.request()
+    .input("reportId", reportId)
+    .query(`
+      SELECT
+        id,
+        fkImpianto,
+        fkEvento,
+        type,
+        base64Data,
+        size,
+        note
+      FROM dbo.t_aziendeImpiantiMedia
+      WHERE fkEvento = @reportId
+        AND dataCancellazione IS NULL
+      ORDER BY id;
+    `);
+
   return ReportBuilder.buildReport(
     event,
     template,
     templateFieldsResult.recordset,
-    reportValuesResult.recordset
+    reportValuesResult.recordset,
+    photosResult.recordset
   );
 }
 
